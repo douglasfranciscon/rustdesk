@@ -343,7 +343,8 @@ impl Client {
         // a client that failed every plain attempt connected at once with "/r".
         // The relay is asked only for this round: nothing is saved in the peer's
         // settings (no force-always-relay, no direct_failures), so the next
-        // connection starts plain again.
+        // connection starts plain again. Every round, the relay one too, starts with
+        // the server that answered fastest (the order of `route`).
         const FALLBACK_CONNECT_TIMEOUT: u64 = 3_000;
         const ROUNDS: usize = 2;
         const RELAY_ROUNDS: usize = 1;
@@ -370,16 +371,21 @@ impl Client {
                 route.push(s);
             }
         }
-        let attempts = route.len() * (ROUNDS + RELAY_ROUNDS);
+        let mut plan: Vec<(String, bool)> = Vec::new();
+        for _ in 0..ROUNDS {
+            plan.extend(route.iter().map(|s| (s.clone(), false)));
+        }
+        for _ in 0..RELAY_ROUNDS {
+            plan.extend(route.iter().map(|s| (s.clone(), true)));
+        }
         let mut last_err = None;
-        for i in 0..attempts {
-            let server = &route[i % route.len()];
-            let relay_round = i / route.len() >= ROUNDS;
+        for i in 0..plan.len() {
+            let (server, relay_round) = (&plan[i].0, plan[i].1);
             if let Some(err) = last_err.as_ref() {
                 log::info!(
                     "connection to {} via {} failed: {}; trying {}{}",
                     peer,
-                    route[(i - 1) % route.len()],
+                    plan[i - 1].0,
                     err,
                     server,
                     if relay_round { " (relay)" } else { "" }

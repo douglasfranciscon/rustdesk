@@ -66,6 +66,8 @@ mod ui_session_interface;
 mod hbbs_http;
 // CUSTOM BRANDING: the build's brand, patched by res/brand/apply-brand.sh.
 pub mod brand;
+// CUSTOM BRANDING: the build's date and number, stamped by the CI.
+pub mod build_info;
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 pub mod clipboard_file;

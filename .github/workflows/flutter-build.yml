@@ -175,7 +175,11 @@ jobs:
           BR_VERSION="$(date -u -d '3 hours ago' +%Y.%m.%d)"
           sed -i "s#^const String kBrVersion = '';#const String kBrVersion = '$BR_VERSION';#" flutter/lib/build_info.dart
           grep -Fq "const String kBrVersion = '$BR_VERSION';" flutter/lib/build_info.dart || { echo "::error::kBrVersion was not stamped in flutter/lib/build_info.dart"; exit 1; }
-          echo "BR version: $BR_VERSION"
+          # The same date and the build number for the core (src/build_info.rs), sent
+          # in the heartbeat. Rewritten whole, so no sed flavour matters here.
+          printf '// Stamped by flutter-build.yml.\npub const BR_VERSION: &str = "%s";\npub const BR_BUILD: &str = "%s";\n' "$BR_VERSION" "$BUILD_NUMBER" > src/build_info.rs
+          grep -Fq "BR_BUILD: &str = \"$BUILD_NUMBER\";" src/build_info.rs || { echo "::error::src/build_info.rs was not stamped"; exit 1; }
+          echo "BR version: $BR_VERSION, build $BUILD_NUMBER"
           sed -i 's|^#ProductVersion = ""|ProductVersion = "${{ env.VERSION }}.${{ env.BUILD_NUMBER }}"\nFileVersion = "${{ env.VERSION }}.${{ env.BUILD_NUMBER }}"|' libs/portable/Cargo.toml
 
       # CUSTOM BRANDING: swap the icons/logos for the requested brand, if any.
@@ -506,7 +510,11 @@ jobs:
           BR_VERSION="$(date -u -d '3 hours ago' +%Y.%m.%d)"
           sed -i "s#^const String kBrVersion = '';#const String kBrVersion = '$BR_VERSION';#" flutter/lib/build_info.dart
           grep -Fq "const String kBrVersion = '$BR_VERSION';" flutter/lib/build_info.dart || { echo "::error::kBrVersion was not stamped in flutter/lib/build_info.dart"; exit 1; }
-          echo "BR version: $BR_VERSION"
+          # The same date and the build number for the core (src/build_info.rs), sent
+          # in the heartbeat. Rewritten whole, so no sed flavour matters here.
+          printf '// Stamped by flutter-build.yml.\npub const BR_VERSION: &str = "%s";\npub const BR_BUILD: &str = "%s";\n' "$BR_VERSION" "$BUILD_NUMBER" > src/build_info.rs
+          grep -Fq "BR_BUILD: &str = \"$BUILD_NUMBER\";" src/build_info.rs || { echo "::error::src/build_info.rs was not stamped"; exit 1; }
+          echo "BR version: $BR_VERSION, build $BUILD_NUMBER"
           # The 32-bit build only RECEIVES connections. It has no account login, and the
           # licence is charged at login, so it must not be a way to give support without
           # one. conn-type=incoming is upstream's incoming-only mode: the Sciter UI drops
@@ -853,7 +861,11 @@ jobs:
           BR_VERSION="$(date -u -d '3 hours ago' +%Y.%m.%d 2>/dev/null || date -u -v-3H +%Y.%m.%d)"
           sedi "s#^const String kBrVersion = '';#const String kBrVersion = '$BR_VERSION';#" flutter/lib/build_info.dart
           grep -Fq "const String kBrVersion = '$BR_VERSION';" flutter/lib/build_info.dart || { echo "::error::kBrVersion was not stamped in flutter/lib/build_info.dart"; exit 1; }
-          echo "BR version: $BR_VERSION"
+          # The same date and the build number for the core (src/build_info.rs), sent
+          # in the heartbeat. Rewritten whole, so no sed flavour matters here.
+          printf '// Stamped by flutter-build.yml.\npub const BR_VERSION: &str = "%s";\npub const BR_BUILD: &str = "%s";\n' "$BR_VERSION" "$BUILD_NUMBER" > src/build_info.rs
+          grep -Fq "BR_BUILD: &str = \"$BUILD_NUMBER\";" src/build_info.rs || { echo "::error::src/build_info.rs was not stamped"; exit 1; }
+          echo "BR version: $BR_VERSION, build $BUILD_NUMBER"
 
       # CUSTOM BRANDING: swap the icons/logos for the requested brand, if any.
       - name: Apply brand
@@ -1214,7 +1226,11 @@ jobs:
           BR_VERSION="$(date -u -d '3 hours ago' +%Y.%m.%d)"
           sed -i "s#^const String kBrVersion = '';#const String kBrVersion = '$BR_VERSION';#" flutter/lib/build_info.dart
           grep -Fq "const String kBrVersion = '$BR_VERSION';" flutter/lib/build_info.dart || { echo "::error::kBrVersion was not stamped in flutter/lib/build_info.dart"; exit 1; }
-          echo "BR version: $BR_VERSION"
+          # The same date and the build number for the core (src/build_info.rs), sent
+          # in the heartbeat. Rewritten whole, so no sed flavour matters here.
+          printf '// Stamped by flutter-build.yml.\npub const BR_VERSION: &str = "%s";\npub const BR_BUILD: &str = "%s";\n' "$BR_VERSION" "$BUILD_NUMBER" > src/build_info.rs
+          grep -Fq "BR_BUILD: &str = \"$BUILD_NUMBER\";" src/build_info.rs || { echo "::error::src/build_info.rs was not stamped"; exit 1; }
+          echo "BR version: $BR_VERSION, build $BUILD_NUMBER"
           sed -i 's|^#ProductVersion = ""|ProductVersion = "${{ env.VERSION }}.${{ env.BUILD_NUMBER }}"\nFileVersion = "${{ env.VERSION }}.${{ env.BUILD_NUMBER }}"|' libs/portable/Cargo.toml
 
       # CUSTOM BRANDING: swap the icons/logos for the requested brand, if any.
@@ -1547,7 +1563,11 @@ jobs:
           BR_VERSION="$(date -u -d '3 hours ago' +%Y.%m.%d)"
           sed -i "s#^const String kBrVersion = '';#const String kBrVersion = '$BR_VERSION';#" flutter/lib/build_info.dart
           grep -Fq "const String kBrVersion = '$BR_VERSION';" flutter/lib/build_info.dart || { echo "::error::kBrVersion was not stamped in flutter/lib/build_info.dart"; exit 1; }
-          echo "BR version: $BR_VERSION"
+          # The same date and the build number for the core (src/build_info.rs), sent
+          # in the heartbeat. Rewritten whole, so no sed flavour matters here.
+          printf '// Stamped by flutter-build.yml.\npub const BR_VERSION: &str = "%s";\npub const BR_BUILD: &str = "%s";\n' "$BR_VERSION" "$BUILD_NUMBER" > src/build_info.rs
+          grep -Fq "BR_BUILD: &str = \"$BUILD_NUMBER\";" src/build_info.rs || { echo "::error::src/build_info.rs was not stamped"; exit 1; }
+          echo "BR version: $BR_VERSION, build $BUILD_NUMBER"
           sed -i 's|^#ProductVersion = ""|ProductVersion = "${{ env.VERSION }}.${{ env.BUILD_NUMBER }}"\nFileVersion = "${{ env.VERSION }}.${{ env.BUILD_NUMBER }}"|' libs/portable/Cargo.toml
 
       # CUSTOM BRANDING: swap the icons/logos for the requested brand, if any.
@@ -1759,7 +1779,11 @@ jobs:
           BR_VERSION="$(date -u -d '3 hours ago' +%Y.%m.%d 2>/dev/null || date -u -v-3H +%Y.%m.%d)"
           sedi "s#^const String kBrVersion = '';#const String kBrVersion = '$BR_VERSION';#" flutter/lib/build_info.dart
           grep -Fq "const String kBrVersion = '$BR_VERSION';" flutter/lib/build_info.dart || { echo "::error::kBrVersion was not stamped in flutter/lib/build_info.dart"; exit 1; }
-          echo "BR version: $BR_VERSION"
+          # The same date and the build number for the core (src/build_info.rs), sent
+          # in the heartbeat. Rewritten whole, so no sed flavour matters here.
+          printf '// Stamped by flutter-build.yml.\npub const BR_VERSION: &str = "%s";\npub const BR_BUILD: &str = "%s";\n' "$BR_VERSION" "$BUILD_NUMBER" > src/build_info.rs
+          grep -Fq "BR_BUILD: &str = \"$BUILD_NUMBER\";" src/build_info.rs || { echo "::error::src/build_info.rs was not stamped"; exit 1; }
+          echo "BR version: $BR_VERSION, build $BUILD_NUMBER"
 
       # CUSTOM BRANDING: swap the icons/logos for the requested brand, if any.
       - name: Apply brand
@@ -2128,7 +2152,11 @@ jobs:
           BR_VERSION="$(date -u -d '3 hours ago' +%Y.%m.%d 2>/dev/null || date -u -v-3H +%Y.%m.%d)"
           sedi "s#^const String kBrVersion = '';#const String kBrVersion = '$BR_VERSION';#" flutter/lib/build_info.dart
           grep -Fq "const String kBrVersion = '$BR_VERSION';" flutter/lib/build_info.dart || { echo "::error::kBrVersion was not stamped in flutter/lib/build_info.dart"; exit 1; }
-          echo "BR version: $BR_VERSION"
+          # The same date and the build number for the core (src/build_info.rs), sent
+          # in the heartbeat. Rewritten whole, so no sed flavour matters here.
+          printf '// Stamped by flutter-build.yml.\npub const BR_VERSION: &str = "%s";\npub const BR_BUILD: &str = "%s";\n' "$BR_VERSION" "$BUILD_NUMBER" > src/build_info.rs
+          grep -Fq "BR_BUILD: &str = \"$BUILD_NUMBER\";" src/build_info.rs || { echo "::error::src/build_info.rs was not stamped"; exit 1; }
+          echo "BR version: $BR_VERSION, build $BUILD_NUMBER"
 
       # CUSTOM BRANDING: swap the icons/logos for the requested brand, if any.
       - name: Apply brand

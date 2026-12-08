@@ -16,6 +16,9 @@ mod http_client;
 #[cfg(not(target_os = "ios"))]
 pub mod inventory;
 pub mod record_upload;
+// CUSTOM BRANDING: remote update asked by the API in the heartbeat's reply.
+#[cfg(windows)]
+pub mod remote_update;
 pub mod sync;
 pub use http_client::{
     create_http_client_async, create_http_client_async_with_url_strict,

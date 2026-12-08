@@ -265,6 +265,15 @@ async fn start_hbbs_sync_async() {
                 v["id"] = json!(id);
                 v["uuid"] = json!(crate::encode64(hbb_common::get_uuid()));
                 v["ver"] = json!(hbb_common::get_version_number(crate::VERSION));
+                // CUSTOM BRANDING: the build's date ("YYYY.MM.DD") and number (the N
+                // of 1.4.9.N), which "ver" (upstream's 1.4.9) does not tell apart.
+                // Left out in local builds, where they are empty.
+                if !crate::build_info::BR_VERSION.is_empty() {
+                    v["versao"] = json!(crate::build_info::BR_VERSION);
+                }
+                if let Ok(build) = crate::build_info::BR_BUILD.parse::<u32>() {
+                    v["build"] = json!(build);
+                }
                 if !conns.is_empty() {
                     v["conns"] = json!(conns);
                 }
@@ -314,6 +323,13 @@ async fn start_hbbs_sync_async() {
                         // CUSTOM BRANDING: alerts from the portal, at the root of the reply.
                         if let Some(list) = rsp.remove("alertas") {
                             alerts.handle(list);
+                        }
+                        // CUSTOM BRANDING: the portal asked this machine to update.
+                        #[cfg(windows)]
+                        {
+                            if rsp.remove("atualizar").and_then(|x| x.as_bool()) == Some(true) {
+                                super::remote_update::request();
+                            }
                         }
                     }
                 }
