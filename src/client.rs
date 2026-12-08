@@ -322,11 +322,130 @@ impl Client {
             crate::test_ipv6().await;
         }
 
+        // CUSTOM BRANDING: with two rendezvous servers, a connection that fails
+        // through one is tried through the other, whatever the error (Douglas,
+        // 08/12/2026: "se eu tento conectar por uma rota e dá erro, é claro que
+        // quero tentar pela outra"). Until then only OFFLINE and ID_NOT_EXIST moved
+        // on: a server that knew the peer but got no answer from it (08/12, a
+        // client whose network could not reach server A's relay) ended in "Please
+        // try later" while server B connected.
+        // The servers alternate, one punch request each (3 s for an answer), in two
+        // rounds - A, B, A, B - with a pause between rounds (Douglas, 08/12/2026):
+        // a failure like that one is often passing, and B gets its turn after 3 s
+        // instead of after A's three requests (3 + 6 + 9 s). A real "offline" or
+        // "ID does not exist" comes back at once, so the rounds cost it next to
+        // nothing; the error shown is the last one's. A server after the first gets
+        // a short connect timeout, so a dead one costs 3 s, not the usual 18. A
+        // server typed by hand (custom-rendezvous-server) is a list of one: no
+        // retry, as before.
+        // When both rounds fail, one more round goes through the relay (Douglas,
+        // 08/12/2026: "tentar 2x A e B, e depois +1 rodada com relay"): on 08/12
+        // a client that failed every plain attempt connected at once with "/r".
+        // The relay is asked only for this round: nothing is saved in the peer's
+        // settings (no force-always-relay, no direct_failures), so the next
+        // connection starts plain again.
+        const FALLBACK_CONNECT_TIMEOUT: u64 = 3_000;
+        const ROUNDS: usize = 2;
+        const RELAY_ROUNDS: usize = 1;
+        if !other_server.is_empty() || servers.is_empty() {
+            return Self::_start_via(
+                peer,
+                key,
+                token,
+                conn_type,
+                interface,
+                rendezvous_server,
+                servers,
+                contained,
+                CONNECT_TIMEOUT,
+                3,
+                false,
+            )
+            .await;
+        }
+        let mut route = vec![check_port(&rendezvous_server, RENDEZVOUS_PORT)];
+        for s in &servers {
+            let s = check_port(s, RENDEZVOUS_PORT);
+            if !route.contains(&s) {
+                route.push(s);
+            }
+        }
+        let attempts = route.len() * (ROUNDS + RELAY_ROUNDS);
+        let mut last_err = None;
+        for i in 0..attempts {
+            let server = &route[i % route.len()];
+            let relay_round = i / route.len() >= ROUNDS;
+            if let Some(err) = last_err.as_ref() {
+                log::info!(
+                    "connection to {} via {} failed: {}; trying {}{}",
+                    peer,
+                    route[(i - 1) % route.len()],
+                    err,
+                    server,
+                    if relay_round { " (relay)" } else { "" }
+                );
+                if i % route.len() == 0 {
+                    hbb_common::sleep(1.).await;
+                }
+            }
+            match Self::_start_via(
+                peer,
+                key,
+                token,
+                conn_type,
+                interface.clone(),
+                server.clone(),
+                Vec::new(),
+                i > 0 || contained,
+                if i == 0 {
+                    CONNECT_TIMEOUT
+                } else {
+                    FALLBACK_CONNECT_TIMEOUT
+                },
+                1,
+                relay_round,
+            )
+            .await
+            {
+                Ok(x) => return Ok(x),
+                Err(err) => last_err = Some(err),
+            }
+        }
+        Err(last_err.unwrap_or_else(|| anyhow!("Failed to connect via rendezvous server")))
+    }
+
+    /// CUSTOM BRANDING: one attempt through one rendezvous server - upstream's
+    /// tail of `_start`, moved out so `_start` can repeat it per server.
+    /// `relay_round`: ask for the relay this time only, without the peer's
+    /// force-always-relay being set (see `_start`).
+    async fn _start_via(
+        peer: &str,
+        key: &str,
+        token: &str,
+        conn_type: ConnType,
+        interface: impl Interface,
+        rendezvous_server: String,
+        servers: Vec<String>,
+        contained: bool,
+        connect_timeout: u64,
+        punch_attempts: u64,
+        relay_round: bool,
+    ) -> ResultType<(
+        (
+            Stream,
+            bool,
+            Option<Vec<u8>>,
+            Option<KcpStream>,
+            &'static str,
+        ),
+        (i32, String),
+        bool,
+    )> {
         let (stop_udp_tx, stop_udp_rx) = oneshot::channel::<()>();
         let udp =
         // no need to care about multiple rendezvous servers case, since it is acutally not used any more.
         // Shared state for UDP NAT test result
-        if crate::get_udp_punch_enabled() && !interface.is_force_relay() {
+        if crate::get_udp_punch_enabled() && !relay_round && !interface.is_force_relay() {
             if let Ok((socket, addr)) = new_direct_udp_for(&rendezvous_server).await {
                 let udp_port = Arc::new(Mutex::new(0));
                 let up_cloned = udp_port.clone();
@@ -353,6 +472,9 @@ impl Client {
             rendezvous_server.clone(),
             servers.clone(),
             contained,
+            connect_timeout,
+            punch_attempts,
+            relay_round,
         );
         if udp.0.is_none() {
             return fut.await;
@@ -370,6 +492,9 @@ impl Client {
             rendezvous_server,
             servers,
             contained,
+            connect_timeout,
+            punch_attempts,
+            relay_round,
         );
         connect_futures.push(fut.boxed());
         match select_ok(connect_futures).await {
@@ -389,6 +514,9 @@ impl Client {
         mut rendezvous_server: String,
         servers: Vec<String>,
         contained: bool,
+        connect_timeout: u64,
+        punch_attempts: u64,
+        relay_round: bool,
     ) -> ResultType<(
         (
             Stream,
@@ -400,8 +528,9 @@ impl Client {
         (i32, String),
         bool,
     )> {
+        let force_relay = relay_round || interface.is_force_relay();
         let mut start = Instant::now();
-        let mut socket = connect_tcp(&*rendezvous_server, CONNECT_TIMEOUT).await;
+        let mut socket = connect_tcp(&*rendezvous_server, connect_timeout).await;
         debug_assert!(!servers.contains(&rendezvous_server));
         let rtt = start.elapsed();
         log::debug!("TCP connection establishment time used: {:?}", rtt);
@@ -437,7 +566,7 @@ impl Client {
         let mut is_local = false;
         let mut feedback = 0;
         use hbb_common::protobuf::Enum;
-        let nat_type = if interface.is_force_relay() {
+        let nat_type = if force_relay {
             NatType::SYMMETRIC
         } else {
             NatType::from_i32(my_nat_type).unwrap_or(NatType::UNKNOWN_NAT)
@@ -484,17 +613,18 @@ impl Client {
             conn_type: conn_type.into(),
             version: crate::VERSION.to_owned(),
             udp_port: udp_nat_port as _,
-            force_relay: interface.is_force_relay(),
+            force_relay,
             socket_addr_v6: ipv6.1.unwrap_or_default(),
             ..Default::default()
         };
         msg_out.set_punch_hole_request(punch_request.clone());
         // CUSTOM BRANDING: upstream's `for i in 1..=3`; a counter instead, reset
         // when the fallback moves the attempts to another rendezvous server.
+        // `punch_attempts`: 3 upstream; 1 when `_start` alternates the servers.
         let mut i: u64 = 0;
         loop {
             i += 1;
-            if i > 3 {
+            if i > punch_attempts {
                 break;
             }
             log::info!(
@@ -684,10 +814,14 @@ impl Client {
                 udp.0,
                 ipv6.0,
                 punch_type,
+                force_relay,
             )
             .await?,
             (feedback, rendezvous_server),
-            true,
+            // CUSTOM BRANDING: the relay round's result says nothing about the
+            // direct route, so it does not touch direct_failures (upstream
+            // skips it for a forced relay too, in `start`).
+            !relay_round,
         ))
     }
 
@@ -738,6 +872,7 @@ impl Client {
         udp_socket_nat: Option<Arc<UdpSocket>>,
         udp_socket_v6: Option<Arc<UdpSocket>>,
         punch_type: &str,
+        force_relay: bool,
     ) -> ResultType<(
         Stream,
         bool,
@@ -802,7 +937,7 @@ impl Client {
         };
 
         let mut direct = !conn.is_err();
-        if interface.is_force_relay() || conn.is_err() {
+        if force_relay || conn.is_err() {
             if !relay_server.is_empty() {
                 conn = Self::request_relay(
                     peer_id,
