@@ -15,6 +15,9 @@ mod http_client;
 // CUSTOM BRANDING: the machine's status and inventory, shown in the portal.
 #[cfg(not(target_os = "ios"))]
 pub mod inventory;
+// CUSTOM BRANDING: how often the heartbeat goes out, set by the API.
+#[cfg(not(target_os = "ios"))]
+pub mod pace;
 pub mod record_upload;
 // CUSTOM BRANDING: remote update asked by the API in the heartbeat's reply.
 #[cfg(windows)]

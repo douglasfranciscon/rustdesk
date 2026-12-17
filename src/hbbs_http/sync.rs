@@ -6,6 +6,8 @@ use std::{
 
 #[cfg(not(any(target_os = "ios")))]
 use crate::{ui_interface::get_builtin_option, Connection};
+#[cfg(not(any(target_os = "ios")))]
+use hbb_common::rand::{self, Rng};
 use hbb_common::{
     config::{self, keys, Config, LocalConfig},
     log,
@@ -14,13 +16,13 @@ use hbb_common::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-const TIME_HEARTBEAT: Duration = Duration::from_secs(15);
 const UPLOAD_SYSINFO_TIMEOUT: Duration = Duration::from_secs(120);
 // CUSTOM BRANDING: upstream posts every 3 s while a connection is open, which
-// is also its loop tick. Here the tick is 5 s and a connection posts every 10 s
-// (Douglas's call, 16/11/2026, to spare the API); idle stays at 15 s.
-const TIME_TICK: Duration = Duration::from_secs(5);
-const TIME_CONN: Duration = Duration::from_secs(10);
+// is also its loop tick. Here the tick is 5 s and pace.rs says when to post
+// (Douglas's calls, 16/11 and 17/12/2026, to spare the API).
+pub(super) const TIME_TICK: Duration = Duration::from_secs(5);
+// Spreads the machines that start together, after a power cut.
+const FIRST_TICK_SPREAD_MS: u64 = 10_000;
 
 #[cfg(not(any(target_os = "ios")))]
 lazy_static::lazy_static! {
@@ -88,11 +90,13 @@ impl InfoUploaded {
 #[cfg(not(any(target_os = "ios")))]
 #[tokio::main(flavor = "current_thread")]
 async fn start_hbbs_sync_async() {
+    let spread = rand::thread_rng().gen_range(0..=FIRST_TICK_SPREAD_MS);
     let mut interval = crate::rustdesk_interval(tokio::time::interval_at(
-        Instant::now() + TIME_TICK,
+        Instant::now() + TIME_TICK + Duration::from_millis(spread),
         TIME_TICK,
     ));
-    let mut last_sent: Option<Instant> = None;
+    // CUSTOM BRANDING: how often to post, set by the API (pace.rs).
+    let mut pace = super::pace::Pace::default();
     let mut info_uploaded = InfoUploaded::default();
     let mut sysinfo_ver = "".to_owned();
     // CUSTOM BRANDING: registration in the brand's machine catalog (catalog.rs).
@@ -254,13 +258,9 @@ async fn start_hbbs_sync_async() {
                         }
                     }
                 }
-                // Half a tick of slack, so a tick landing just short of the mark
-                // does not push the post to the next one.
-                let pace = if conns.is_empty() { TIME_HEARTBEAT } else { TIME_CONN };
-                if last_sent.map(|x| x.elapsed() + TIME_TICK / 2 < pace).unwrap_or(false) {
+                if !pace.due(&conns) {
                     continue;
                 }
-                last_sent = Some(Instant::now());
                 let mut v = Value::default();
                 v["id"] = json!(id);
                 v["uuid"] = json!(crate::encode64(hbb_common::get_uuid()));
@@ -319,6 +319,10 @@ async fn start_hbbs_sync_async() {
                                 log::info!("strategy updated");
                                 handle_config_options(strategy.config_options);
                             }
+                        }
+                        // CUSTOM BRANDING: the pace of the next heartbeats.
+                        if let Some(times) = rsp.remove("heartbeat") {
+                            pace.set(&times);
                         }
                         // CUSTOM BRANDING: alerts from the portal, at the root of the reply.
                         if let Some(list) = rsp.remove("alertas") {

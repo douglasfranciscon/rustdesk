@@ -948,6 +948,10 @@ async fn handle(data: Data, stream: &mut Connection) {
             allow_err!(stream.send(&Data::SyncConfig(None)).await);
         }
         Data::SyncConfig(None) => {
+            // CUSTOM BRANDING: the app's window asks for the config when it opens, and
+            // the heartbeat speeds up for a while (hbbs_http/pace.rs).
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            crate::hbbs_http::pace::app_opened();
             allow_err!(
                 stream
                     .send(&Data::SyncConfig(Some(
