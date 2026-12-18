@@ -8,6 +8,8 @@
 //!   service started, the app was opened or the last connection ended; "parado"
 //!   the rest of the time;
 //! - a connection opened or closed, or the app opened, posts on the next tick;
+//! - a window showing an open support request (fila.rs) counts as a connection:
+//!   "sessao" pace, and its start and end post on the next tick;
 //! - until the API sends the key: 15 s, 10 s with a connection, nothing else.
 //!   A reply without the key keeps the last values, so an error reply cannot
 //!   send every machine back to 15 s while the API is in trouble. Nothing is
@@ -65,6 +67,8 @@ pub struct Pace {
     last_active: Instant,
     /// The connections in the last heartbeat sent.
     sent_conns: Vec<i32>,
+    /// Whether the last heartbeat sent carried an open support request.
+    sent_queued: bool,
 }
 
 impl Default for Pace {
@@ -74,29 +78,33 @@ impl Default for Pace {
             last_sent: None,
             last_active: Instant::now(),
             sent_conns: Vec::new(),
+            sent_queued: false,
         }
     }
 }
 
 impl Pace {
     /// Called on every tick: whether a heartbeat goes out now. True counts as sent.
-    pub fn due(&mut self, conns: &[i32]) -> bool {
+    /// `queued`: this heartbeat carries an open support request.
+    pub fn due(&mut self, conns: &[i32], queued: bool) -> bool {
         let opened = APP_OPENED.swap(false, Ordering::SeqCst);
-        self.due_at(Instant::now(), conns, opened)
+        self.due_at(Instant::now(), conns, opened, queued)
     }
 
-    fn due_at(&mut self, now: Instant, conns: &[i32], opened: bool) -> bool {
-        if opened || !conns.is_empty() || !self.sent_conns.is_empty() {
+    fn due_at(&mut self, now: Instant, conns: &[i32], opened: bool, queued: bool) -> bool {
+        let busy = !conns.is_empty() || queued;
+        if opened || busy || !self.sent_conns.is_empty() || self.sent_queued {
             self.last_active = now;
         }
         let every = match &self.times {
-            None if conns.is_empty() => DEFAULT_IDLE,
+            None if !busy => DEFAULT_IDLE,
             None => DEFAULT_SESSION,
-            Some(t) if !conns.is_empty() => t.session,
+            Some(t) if busy => t.session,
             Some(t) if now.duration_since(self.last_active) < t.active_for => t.active,
             Some(t) => t.idle,
         };
-        let changed = self.times.is_some() && (opened || conns != self.sent_conns.as_slice());
+        let changed = queued != self.sent_queued
+            || (self.times.is_some() && (opened || conns != self.sent_conns.as_slice()));
         // Half a tick of slack, so a tick landing just short of the mark does not
         // push the post to the next one.
         let due = changed
@@ -107,6 +115,7 @@ impl Pace {
         if due {
             self.last_sent = Some(now);
             self.sent_conns = conns.to_vec();
+            self.sent_queued = queued;
         }
         due
     }
@@ -132,7 +141,7 @@ mod tests {
     fn run(p: &mut Pace, t0: Instant, from: u64, to: u64, conns: &[i32]) -> Vec<u64> {
         (from..=to)
             .step_by(5)
-            .filter(|s| p.due_at(t0 + Duration::from_secs(*s), conns, false))
+            .filter(|s| p.due_at(t0 + Duration::from_secs(*s), conns, false, false))
             .collect()
     }
 
@@ -170,8 +179,23 @@ mod tests {
         assert_eq!(run(&mut p, t0, 140, 160, &[7]), vec![140, 150, 160]);
         // The end goes out at once, then "ativo" for 30 s.
         assert_eq!(run(&mut p, t0, 165, 255, &[]), vec![165, 180, 240]);
-        assert!(p.due_at(t0 + Duration::from_secs(260), &[], true));
+        assert!(p.due_at(t0 + Duration::from_secs(260), &[], true, false));
         assert_eq!(run(&mut p, t0, 265, 285, &[]), vec![275]);
+    }
+
+    #[test]
+    fn test_support_request_goes_at_session_pace() {
+        let t0 = Instant::now();
+        let mut p = pace(t0);
+        p.set(&json!({"parado": 60, "ativo": 15, "sessao": 10, "ativo_por": 30}));
+        run(&mut p, t0, 0, 135, &[]);
+        let queued = |p: &mut Pace, s: u64| p.due_at(t0 + Duration::from_secs(s), &[], false, true);
+        // The request posts at once, then every 10 s.
+        assert!(queued(&mut p, 140));
+        assert!(!queued(&mut p, 145));
+        assert!(queued(&mut p, 150));
+        // Its end posts at once too.
+        assert!(p.due_at(t0 + Duration::from_secs(155), &[], false, false));
     }
 
     #[test]

@@ -11,6 +11,9 @@ pub mod alerts;
 #[cfg(not(target_os = "ios"))]
 pub mod catalog;
 pub mod downloader;
+// CUSTOM BRANDING: the support queue ("Pedir suporte").
+#[cfg(not(target_os = "ios"))]
+pub mod fila;
 mod http_client;
 // CUSTOM BRANDING: the machine's status and inventory, shown in the portal.
 #[cfg(not(target_os = "ios"))]

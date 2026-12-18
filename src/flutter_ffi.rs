@@ -2465,6 +2465,55 @@ pub fn main_support_remove_wallpaper() -> bool {
     support_remove_wallpaper()
 }
 
+// CUSTOM BRANDING: the support queue (hbbs_http/fila.rs). The client's window asks the
+// service for the state, and makes and cancels its request through it; each returns
+// the state as JSON, empty when the service did not answer or off Windows.
+pub fn main_br_fila_state() -> String {
+    #[cfg(windows)]
+    return crate::ipc::br_fila_state();
+    #[cfg(not(windows))]
+    return String::new();
+}
+
+pub fn main_br_fila_pedir(resumo: String) -> String {
+    #[cfg(windows)]
+    return crate::ipc::br_fila_call("br-fila-pedir", resumo);
+    #[cfg(not(windows))]
+    return {
+        let _ = resumo;
+        String::new()
+    };
+}
+
+pub fn main_br_fila_cancelar(motivo: String) -> String {
+    #[cfg(windows)]
+    return crate::ipc::br_fila_call("br-fila-cancelar", motivo);
+    #[cfg(not(windows))]
+    return {
+        let _ = motivo;
+        String::new()
+    };
+}
+
+// CUSTOM BRANDING: the attendant's Windows notification of a new support request.
+pub fn main_br_fila_toast(title: String, text: String) {
+    #[cfg(windows)]
+    {
+        use tauri_winrt_notification::{Duration, Sound, Toast};
+        Toast::new(Toast::POWERSHELL_APP_ID)
+            .title(&title)
+            .text1(&text)
+            .sound(Some(Sound::Default))
+            .duration(Duration::Short)
+            .show()
+            .ok();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (title, text);
+    }
+}
+
 pub fn is_incoming_only() -> SyncReturn<bool> {
     SyncReturn(config::is_incoming_only())
 }

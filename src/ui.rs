@@ -643,6 +643,33 @@ impl UI {
         get_api_server()
     }
 
+    // CUSTOM BRANDING: the support queue, the 32-bit client's simple version
+    // (hbbs_http/fila.rs). The state is asked for every few seconds; making and
+    // cancelling the request run on their own thread, so the window never waits
+    // for the API, and their result shows in the next state.
+    fn br_fila_state(&self) -> String {
+        #[cfg(windows)]
+        return crate::ipc::br_fila_state();
+        #[cfg(not(windows))]
+        return String::new();
+    }
+
+    fn br_fila_pedir(&self, resumo: String) {
+        #[cfg(windows)]
+        std::thread::spawn(move || {
+            crate::ipc::br_fila_call("br-fila-pedir", resumo);
+        });
+        #[cfg(not(windows))]
+        let _ = resumo;
+    }
+
+    fn br_fila_cancelar(&self) {
+        #[cfg(windows)]
+        std::thread::spawn(|| {
+            crate::ipc::br_fila_call("br-fila-cancelar", "cancelou".to_owned());
+        });
+    }
+
     fn has_hwcodec(&self) -> bool {
         has_hwcodec()
     }
@@ -723,6 +750,9 @@ impl sciter::EventHandler for UI {
     sciter::dispatch_script_call! {
         fn t(String);
         fn get_api_server();
+        fn br_fila_state();
+        fn br_fila_pedir(String);
+        fn br_fila_cancelar();
         fn is_xfce();
         fn using_public_server();
         fn is_custom_client();

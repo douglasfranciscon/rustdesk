@@ -724,6 +724,7 @@ class App: Reactor.Component
                             {key_confirmed ? <input type="text" readonly value={formatId(get_id())}/> : translate("Generating ...")}
                         </div>}
                         {!outgoing_only && <PasswordArea />}
+                        {!outgoing_only && <FilaSuporte />}
                     </div>
                     {(!is_win || handler.is_installed() || disable_installation) ? "" : <InstallMe />}
                     {software_update_url && !disable_installation ? <UpdateMe /> : ""}
@@ -1044,6 +1045,73 @@ class TemporaryPasswordLengthMenu: Reactor.Component {
             this.toggleMenuState();
             passwordArea.update();
         }
+    }
+}
+
+// CUSTOM BRANDING: "Pedir suporte", the 32-bit client's simple side of the support
+// queue (Douglas, 18/12/2026; src/hbbs_http/fila.rs). A button while the brand's queue
+// is on, then the request's state as plain text. Asking for the state every 3 s is
+// what tells the service this window is open; when it stops, the request ends.
+var filaSuporte;
+var fila_state = {};
+var fila_timer_started = false;
+
+function fila_poll() {
+    var v = {};
+    try {
+        v = JSON.parse(handler.br_fila_state() || "{}");
+    } catch (e) {}
+    fila_state = v || {};
+    if (filaSuporte) filaSuporte.update();
+}
+
+class FilaSuporte: Reactor.Component {
+    function this() {
+        filaSuporte = this;
+        if (!fila_timer_started) {
+            fila_timer_started = true;
+            fila_poll();
+            self.timer(3s, function() { fila_poll(); return true; });
+        }
+    }
+
+    function render() {
+        var s = fila_state || {};
+        var p = s.pedido;
+        var open = p && (p.situacao == "aguardando" || p.situacao == "em_atendimento");
+        if (!open && !s.ativa) return <div />;
+        if (!open) {
+            return <div .your-desktop>
+                <button .button #fila-pedir>Pedir suporte</button>
+                {s.erro ? <div style="color:#c0392b">Não foi possível pedir suporte agora. Tente de novo em instantes.</div> : ""}
+            </div>;
+        }
+        var text;
+        if (p.situacao == "em_atendimento") {
+            text = (p.atendente ? p.atendente : "Um atendente") + " vai te atender. A conexão chega em instantes.";
+        } else if (p.disponivel === false) {
+            text = "Nenhum atendente disponível agora. Seu pedido ficou na fila e será atendido assim que alguém entrar.";
+        } else {
+            text = "Você está na fila" + (p.posicao ? ": " + p.posicao + "º" : ".");
+        }
+        return <div .your-desktop>
+            <div style="font-weight:bold">{text}</div>
+            {p.situacao == "aguardando" ? <button .button .outline #fila-cancelar>Cancelar pedido</button> : ""}
+        </div>;
+    }
+
+    event click $(#fila-pedir) {
+        msgbox("custom-fila", "Pedir suporte", "<div .form> \
+            <div>Conte em poucas palavras o que está acontecendo.</div> \
+            <textarea name='resumo' maxlength='250' style='width:*; height:5em' /> \
+        </div>", "", function(res=null) {
+            if (!res) return;
+            handler.br_fila_pedir((res.resumo || "").trim());
+        }, 230, get_msgbox_width());
+    }
+
+    event click $(#fila-cancelar) {
+        handler.br_fila_cancelar();
     }
 }
 

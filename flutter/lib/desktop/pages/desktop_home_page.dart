@@ -24,6 +24,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
+import '../widgets/fila_atendente.dart';
+import '../widgets/fila_cliente.dart';
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -215,7 +217,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     return Container(
       width: 76,
       color: _railBg,
-      child: Column(
+      // Its own Obx, so the queue's counter redraws the rail alone.
+      child: Obx(() => Column(
         children: [
           loadLogoMark(
               width: 54, margin: const EdgeInsets.only(top: 14, bottom: 12)),
@@ -224,8 +227,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           _railItem(
             icon: Icons.home_filled,
             tooltip: translate('Home'),
-            active: true,
+            active: !filaAtendente.viewOpen.value,
+            onTap: () => filaAtendente.viewOpen.value = false,
           ),
+          // CUSTOM BRANDING: the support queue, for a login the API lets see it.
+          if (filaAtendente.enabled)
+            _railItem(
+              icon: Icons.support_agent,
+              tooltip: 'Fila de suporte',
+              active: filaAtendente.viewOpen.value,
+              badge: filaAtendente.aguardando,
+              onTap: () => filaAtendente.viewOpen.value = true,
+            ),
           _railItem(
             icon: Icons.settings_outlined,
             tooltip: translate('Settings'),
@@ -238,7 +251,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           ),
           Expanded(child: Container()),
         ],
-      ),
+      )),
     );
   }
 
@@ -247,8 +260,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     required String tooltip,
     bool active = false,
     VoidCallback? onTap,
+    int badge = 0,
   }) {
     final RxBool hover = false.obs;
+    final iconWidget =
+        Icon(icon, size: 20, color: active ? _railActive : _railDim);
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -268,8 +284,33 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       ? _railDim.withOpacity(0.16)
                       : Colors.transparent),
             ),
-            child: Icon(icon,
-                size: 20, color: active ? _railActive : _railDim),
+            child: badge <= 0
+                ? iconWidget
+                : Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      iconWidget,
+                      Positioned(
+                        right: -10,
+                        top: -8,
+                        child: Container(
+                          constraints:
+                              const BoxConstraints(minWidth: 18, minHeight: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.red.shade700,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text('$badge',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -287,7 +328,20 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           if (!isOutgoingOnly) buildPresetPasswordWarning(),
           if (!isOutgoingOnly) _buildMachineBox(context),
           buildHelpCards(),
-          Expanded(child: ConnectionPage()),
+          // CUSTOM BRANDING: the support queue in place of the peer list, which
+          // stays alive behind it.
+          Expanded(
+            child: Obx(() {
+              final fila = filaAtendente.enabled;
+              return IndexedStack(
+                index: fila && filaAtendente.viewOpen.value ? 1 : 0,
+                children: [
+                  ConnectionPage(),
+                  if (fila) const FilaAtendentePage(),
+                ],
+              );
+            }),
+          ),
           buildPluginEntry(),
           if (bind.isCustomClient())
             Align(alignment: Alignment.center, child: loadPowered(context)),
@@ -457,6 +511,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             ],
           ),
         ),
+        // CUSTOM BRANDING: "Pedir suporte" (support queue, brand builds only).
+        const FilaCliente(),
         buildPluginEntry(),
       ],
     );

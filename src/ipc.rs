@@ -877,6 +877,16 @@ async fn handle(data: Data, stream: &mut Connection) {
                     value = Some(Config::get_unlock_pin());
                 } else if name == "trusted-devices" {
                     value = Some(Config::get_trusted_devices_json());
+                } else if name == "br-fila" {
+                    // CUSTOM BRANDING: the support queue's state (hbbs_http/fila.rs).
+                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                    {
+                        value = Some(crate::hbbs_http::fila::state_json());
+                    }
+                    #[cfg(any(target_os = "android", target_os = "ios"))]
+                    {
+                        value = None;
+                    }
                 } else {
                     value = None;
                 }
@@ -913,6 +923,19 @@ async fn handle(data: Data, stream: &mut Connection) {
                     crate::audio_service::set_voice_call_input_device(Some(value), true);
                 } else if name == "unlock-pin" {
                     Config::set_unlock_pin(&value);
+                } else if name == "br-fila-pedir" || name == "br-fila-cancelar" {
+                    // CUSTOM BRANDING: the support queue (hbbs_http/fila.rs). The
+                    // answer is the state after the API's reply.
+                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                    {
+                        let state = if name == "br-fila-pedir" {
+                            crate::hbbs_http::fila::pedir(value).await
+                        } else {
+                            crate::hbbs_http::fila::cancelar(value).await
+                        };
+                        allow_err!(stream.send(&Data::Config((name, Some(state)))).await);
+                    }
+                    return;
                 } else {
                     return;
                 }
@@ -1559,6 +1582,36 @@ async fn set_data_async(data: &Data) -> ResultType<()> {
 #[tokio::main(flavor = "current_thread")]
 pub async fn set_config(name: &str, value: String) -> ResultType<()> {
     set_config_async(name, value).await
+}
+
+/// CUSTOM BRANDING: the support queue's state, as hbbs_http/fila.rs gives it; empty
+/// when the service does not answer. Asking keeps the request alive (fila.rs).
+#[tokio::main(flavor = "current_thread")]
+pub async fn br_fila_state() -> String {
+    get_config_async("br-fila", 1_000)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// CUSTOM BRANDING: "br-fila-pedir" (value: the summary) or "br-fila-cancelar"
+/// (value: cancelou|fechou). Answers with the state after the API replied; empty when
+/// the service did not answer.
+#[tokio::main(flavor = "current_thread")]
+pub async fn br_fila_call(name: &str, value: String) -> String {
+    async fn call(name: &str, value: String) -> ResultType<String> {
+        let mut c = connect(1_000, "").await?;
+        c.send_config(name, value).await?;
+        // The service waits for the API before answering.
+        if let Some(Data::Config((name2, Some(v)))) = c.next_timeout(20_000).await? {
+            if name2 == name {
+                return Ok(v);
+            }
+        }
+        Ok(String::new())
+    }
+    call(name, value).await.unwrap_or_default()
 }
 
 pub fn update_temporary_password() -> ResultType<()> {

@@ -32,6 +32,8 @@ class UserPayload {
   String? verifier;
   UserStatus status;
   bool isAdmin = false;
+  // CUSTOM BRANDING: this login sees its brand's support queue (API, 18/12/2026).
+  bool veFila = false;
 
   UserPayload.fromJson(Map<String, dynamic> json)
       : name = json['name'] ?? '',
@@ -45,13 +47,15 @@ class UserPayload {
             : json['status'] == -1
                 ? UserStatus.kUnverified
                 : UserStatus.kNormal,
-        isAdmin = json['is_admin'] == true;
+        isAdmin = json['is_admin'] == true,
+        veFila = json['ve_fila'] == true;
 
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> map = {
       'name': name,
       'display_name': displayName,
       'avatar': avatar,
+      've_fila': veFila,
       'status': status == UserStatus.kDisabled
           ? 0
           : status == UserStatus.kUnverified

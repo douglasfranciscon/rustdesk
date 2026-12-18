@@ -19,6 +19,8 @@ class UserModel {
   final RxString displayName = ''.obs;
   final RxString avatar = ''.obs;
   final RxBool isAdmin = false.obs;
+  // CUSTOM BRANDING: this login sees its brand's support queue.
+  final RxBool veFila = false.obs;
   final RxString networkError = ''.obs;
   bool get isLogin => userName.isNotEmpty;
   String get displayNameOrUserName =>
@@ -130,6 +132,7 @@ class UserModel {
       userName.value = (userInfo['name'] ?? '').toString();
       displayName.value = (userInfo['display_name'] ?? '').toString();
       avatar.value = (userInfo['avatar'] ?? '').toString();
+      veFila.value = userInfo['ve_fila'] == true;
     }
   }
 
@@ -153,6 +156,7 @@ class UserModel {
     userName.value = '';
     displayName.value = '';
     avatar.value = '';
+    veFila.value = false;
   }
 
   _parseAndUpdateUser(UserPayload user) {
@@ -160,6 +164,7 @@ class UserModel {
     displayName.value = user.displayName;
     avatar.value = user.avatar;
     isAdmin.value = user.isAdmin;
+    veFila.value = user.veFila;
     bind.mainSetLocalOption(key: 'user_info', value: jsonEncode(user));
     if (isWeb) {
       // ugly here, tmp solution

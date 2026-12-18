@@ -258,7 +258,10 @@ async fn start_hbbs_sync_async() {
                         }
                     }
                 }
-                if !pace.due(&conns) {
+                // CUSTOM BRANDING: the open support request a window is showing
+                // (fila.rs); without it, the API takes the client as gone.
+                let fila_pedido = super::fila::heartbeat_field();
+                if !pace.due(&conns, fila_pedido.is_some()) {
                     continue;
                 }
                 let mut v = Value::default();
@@ -276,6 +279,9 @@ async fn start_hbbs_sync_async() {
                 }
                 if !conns.is_empty() {
                     v["conns"] = json!(conns);
+                }
+                if let Some(pedido) = fila_pedido {
+                    v["fila_pedido"] = pedido;
                 }
                 let modified_at = LocalConfig::get_option("strategy_timestamp").parse::<i64>().unwrap_or(0);
                 v["modified_at"] = json!(modified_at);
@@ -324,6 +330,9 @@ async fn start_hbbs_sync_async() {
                         if let Some(times) = rsp.remove("heartbeat") {
                             pace.set(&times);
                         }
+                        // CUSTOM BRANDING: the brand's support queue and this machine's
+                        // request in it.
+                        super::fila::handle_reply(rsp.remove("fila"));
                         // CUSTOM BRANDING: alerts from the portal, at the root of the reply.
                         if let Some(list) = rsp.remove("alertas") {
                             alerts.handle(list);
