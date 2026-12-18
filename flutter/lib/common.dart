@@ -3989,12 +3989,14 @@ Future<void> updateQuickHomeWindowSize() async {
   if (stateGlobal.fullscreen.isTrue || await windowManager.isMaximized()) {
     return;
   }
-  final current = await windowManager.getSize(
-      ignoreDevicePixelRatio: _ignoreDevicePixelRatio);
+  // kQuickHomeSize is in logical pixels, the units the card is drawn in. Read
+  // and set it that way: in physical pixels the window came out at 2/3 of the
+  // card on a 150% display, cutting off the password and "Pedir suporte".
+  final current = await windowManager.getSize(ignoreDevicePixelRatio: false);
   if (isQuickHomeShown()) {
     if (!_isQuickSize(current)) {
       await windowManager.setSize(kQuickHomeSize,
-          ignoreDevicePixelRatio: _ignoreDevicePixelRatio);
+          ignoreDevicePixelRatio: false);
     }
   } else if (_isQuickSize(current)) {
     // Only grow a window still at the size we imposed. If the user resized the

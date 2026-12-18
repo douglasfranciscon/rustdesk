@@ -271,8 +271,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         onTap: onTap,
         onHover: (value) => hover.value = value,
         borderRadius: BorderRadius.circular(10),
-        child: Obx(
-          () => Container(
+        // Read hover first and always: an Obx that reads no observable throws,
+        // and the active item never got to hover.value - in release that drew a
+        // grey error box over the rest of the rail.
+        child: Obx(() {
+          final hovered = hover.value;
+          return Container(
             width: 44,
             height: 44,
             alignment: Alignment.center,
@@ -280,7 +284,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               borderRadius: BorderRadius.circular(10),
               color: active
                   ? MyTheme.accent.withOpacity(0.18)
-                  : (hover.value
+                  : (hovered
                       ? _railDim.withOpacity(0.16)
                       : Colors.transparent),
             ),
@@ -311,8 +315,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       ),
                     ],
                   ),
-          ),
-        ),
+          );
+        }),
       ),
     ).marginOnly(bottom: 6);
   }
