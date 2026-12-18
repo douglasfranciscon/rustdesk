@@ -72,6 +72,24 @@ class _FilaClienteState extends State<FilaCliente> {
   Timer? _timer;
   bool _sending = false;
 
+  // The logged-out window is short (800-high laptops at 150% leave no room to
+  // grow it), so the card sits below the fold under the ID and password. Each
+  // time a different card shows up, the page scrolls to bring it into view.
+  final GlobalKey _cardKey = GlobalKey();
+  String _shownCard = '';
+
+  void _revealCard(String kind) {
+    if (kind == _shownCard) return;
+    _shownCard = kind;
+    if (kind.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _cardKey.currentContext;
+      if (ctx == null) return;
+      Scrollable.ensureVisible(ctx,
+          alignment: 1.0, duration: const Duration(milliseconds: 250));
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -156,6 +174,9 @@ class _FilaClienteState extends State<FilaCliente> {
   Widget build(BuildContext context) {
     if (!filaClienteEnabled) return const SizedBox.shrink();
     final pedido = _openPedido(_state);
+    _revealCard(pedido == null
+        ? ''
+        : '${pedido['situacao']}/${pedido['disponivel']}');
     if (pedido != null) return _card(context, pedido);
     if (_state['ativa'] != true) return const SizedBox.shrink();
     final erro = (_state['erro'] ?? '').toString();
@@ -198,12 +219,12 @@ class _FilaClienteState extends State<FilaCliente> {
       border = Colors.green.shade600;
       fill = isDark ? Colors.green.withOpacity(0.12) : Colors.green.shade50;
       children = [
-        Icon(Icons.check_circle_outline, color: Colors.green.shade700, size: 28),
-        const SizedBox(height: 8),
-        Text(
-          atendente.isEmpty ? 'Um atendente vai te atender' : '$atendente vai te atender',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
+        _title(
+            Icon(Icons.check_circle_outline,
+                color: Colors.green.shade700, size: 24),
+            atendente.isEmpty
+                ? 'Um atendente vai te atender'
+                : '$atendente vai te atender'),
         const SizedBox(height: 4),
         const Text('A conexão chega em instantes.'),
       ];
@@ -211,10 +232,8 @@ class _FilaClienteState extends State<FilaCliente> {
       border = Colors.orange.shade700;
       fill = isDark ? Colors.orange.withOpacity(0.12) : Colors.orange.shade50;
       children = [
-        Icon(Icons.schedule, color: Colors.orange.shade800, size: 28),
-        const SizedBox(height: 8),
-        const Text('Nenhum atendente disponível agora',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        _title(Icon(Icons.schedule, color: Colors.orange.shade800, size: 24),
+            'Nenhum atendente disponível agora'),
         const SizedBox(height: 4),
         const Text(
             'Seu pedido ficou na fila e será atendido assim que alguém entrar.'),
@@ -243,6 +262,7 @@ class _FilaClienteState extends State<FilaCliente> {
       ];
     }
     return Container(
+      key: _cardKey,
       margin: const EdgeInsets.fromLTRB(20, 8, 20, 8),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -256,6 +276,19 @@ class _FilaClienteState extends State<FilaCliente> {
       ),
     );
   }
+
+  /// The icon beside the title, not above it, to keep the card short.
+  Widget _title(Widget icon, String text) => Row(
+        children: [
+          icon,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      );
 
   Widget _cancelButton() => SizedBox(
         width: double.infinity,
